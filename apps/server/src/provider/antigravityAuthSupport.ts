@@ -585,6 +585,41 @@ export const prepareAntigravityThreadAppDataDir = Effect.fn("prepareAntigravityT
   },
 );
 
+const DEFAULT_THREAD_APP_DATA_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export const pruneAntigravityThreadAppDataDirs = Effect.fn("pruneAntigravityThreadAppDataDirs")(
+  function* (input: {
+    readonly profileDirectory: string;
+    readonly nowMs: number;
+    readonly maxAgeMs?: number;
+  }): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const root = path.join(input.profileDirectory, "antigravity-acp-threads");
+    const exists = yield* fs.exists(root).pipe(Effect.orElseSucceed(() => false));
+    if (!exists) return;
+
+    const entries = yield* fs.readDirectory(root).pipe(Effect.orElseSucceed(() => []));
+    const maxAgeMs = input.maxAgeMs ?? DEFAULT_THREAD_APP_DATA_MAX_AGE_MS;
+    for (const entry of entries) {
+      const entryPath = path.join(root, entry);
+      const info = yield* fs.stat(entryPath).pipe(Effect.option);
+      if (info._tag === "None" || info.value.type !== "Directory") continue;
+      const mtime = info.value.mtime;
+      if (mtime._tag === "None") continue;
+      if (input.nowMs - mtime.value.getTime() > maxAgeMs) {
+        yield* fs
+          .remove(entryPath, { recursive: true, force: true })
+          .pipe(
+            Effect.catch(() =>
+              Effect.logWarning(`Could not prune stale Antigravity thread directory: ${entryPath}`),
+            ),
+          );
+      }
+    }
+  },
+);
+
 export function buildAntigravityAcpSpawnInput(input: {
   readonly installation: { readonly executablePath: string };
   readonly profile: AntigravityProfile;

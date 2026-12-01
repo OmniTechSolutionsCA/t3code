@@ -384,7 +384,9 @@ export const AntigravityDriver: ProviderDriver<
         threadEnvironment === undefined
           ? processEnvironment
           : { ...processEnvironment, ...threadEnvironment },
-        runtimeInput.resumeSessionId,
+        "threadId" in runtimeInput && typeof runtimeInput.threadId === "string"
+          ? runtimeInput.threadId
+          : undefined,
       );
       const runtime = yield* makeAntigravityAcpRuntime({
         ...runtimeInput,

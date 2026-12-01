@@ -35,6 +35,7 @@ import {
   parseAntigravityAuthorizationUrl,
   prepareAntigravityProfile,
   prepareAntigravityThreadAppDataDir,
+  pruneAntigravityThreadAppDataDirs,
   resolveAntigravityInstanceDirectories,
 } from "./antigravityAuthSupport.ts";
 
@@ -165,6 +166,46 @@ describe("Antigravity process environment", () => {
           '{"disableAutoUpdate":true}',
         );
         expect(yield* fs.exists(path.join(threadDir, "conversations", "other.db"))).toBe(false);
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "prunes stale thread appDataDirs while keeping recent ones and handling missing root",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const tempDir = yield* fs.makeTempDirectoryScoped();
+        const profileDir = path.join(tempDir, "profile");
+
+        const baseMs = 1_700_000_000_000;
+        // Missing root should be a safe no-op
+        yield* pruneAntigravityThreadAppDataDirs({
+          profileDirectory: profileDir,
+          nowMs: baseMs,
+        });
+
+        const root = path.join(profileDir, "antigravity-acp-threads");
+        const staleDir = path.join(root, "stale_thread");
+        const recentDir = path.join(root, "recent_thread");
+        yield* fs.makeDirectory(staleDir, { recursive: true });
+        yield* fs.makeDirectory(recentDir, { recursive: true });
+
+        const nowMs = baseMs + 10 * 24 * 60 * 60 * 1000;
+        yield* pruneAntigravityThreadAppDataDirs({
+          profileDirectory: profileDir,
+          nowMs: baseMs - 1000,
+          maxAgeMs: 5 * 24 * 60 * 60 * 1000,
+        });
+        expect(yield* fs.exists(recentDir)).toBe(true);
+
+        yield* pruneAntigravityThreadAppDataDirs({
+          profileDirectory: profileDir,
+          nowMs,
+          maxAgeMs: 5 * 24 * 60 * 60 * 1000,
+        });
+        expect(yield* fs.exists(staleDir)).toBe(false);
+        expect(yield* fs.exists(recentDir)).toBe(false);
       }).pipe(Effect.provide(NodeServices.layer)),
   );
 
