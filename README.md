@@ -4,7 +4,11 @@
   </a>
 </p>
 
-<h1 align="center">T3 Code</h1>
+<h1 align="center">T3 Code (OmniTechSolutionsCA Fork)</h1>
+
+> [!NOTE]
+> **OmniTechSolutionsCA Fork** of [pingdotgg/t3code](https://github.com/pingdotgg/t3code).
+> Fork additions: per-thread Antigravity `app-data-dir` isolation, Windows desktop installer CI ([build-windows.yml](.github/workflows/build-windows.yml)), server/web telemetry disabled by default, and fork release links. Source code is MIT-licensed; T3 Code trademarks remain with Ping Labs ([TRADEMARK.md](TRADEMARK.md)).
 
 <p align="center">The open-source control plane for coding agents.</p>
 
