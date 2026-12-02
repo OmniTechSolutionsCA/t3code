@@ -9,6 +9,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ProviderInstanceId } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { describe, expect, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -169,7 +170,7 @@ describe("Antigravity process environment", () => {
       }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  it.effect(
+  it.live(
     "prunes stale thread appDataDirs while keeping recent ones and handling missing root",
     () =>
       Effect.gen(function* () {
@@ -178,7 +179,7 @@ describe("Antigravity process environment", () => {
         const tempDir = yield* fs.makeTempDirectoryScoped();
         const profileDir = path.join(tempDir, "profile");
 
-        const baseMs = 1_700_000_000_000;
+        const baseMs = DateTime.toEpochMillis(yield* DateTime.now);
         // Missing root should be a safe no-op
         yield* pruneAntigravityThreadAppDataDirs({
           profileDirectory: profileDir,
