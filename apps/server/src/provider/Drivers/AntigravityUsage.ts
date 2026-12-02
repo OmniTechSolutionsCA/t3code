@@ -87,9 +87,21 @@ const make = Effect.gen(function* () {
     // No allowed instance means nothing to count, not even T3's own Antigravity profiles.
     if (instances.length === 0) return [];
     const roots: Array<string> = [];
+    const addProfileRoots = Effect.fn("AntigravityUsage.addProfileRoots")(function* (
+      profileDir: string,
+    ) {
+      roots.push(path.join(profileDir, "antigravity-acp"));
+      const threadsDir = path.join(profileDir, "antigravity-acp-threads");
+      const threadDirs = yield* fileSystem
+        .readDirectory(threadsDir)
+        .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+      for (const threadDir of threadDirs) {
+        roots.push(path.join(threadsDir, threadDir, "antigravity-acp"));
+      }
+    });
     for (const instance of instances) roots.push(...(yield* dataRoots(instance.environment)));
     for (const { instanceId } of instances) {
-      roots.push(path.join(yield* profileDirectory(instanceId), "antigravity-acp"));
+      yield* addProfileRoots(yield* profileDirectory(instanceId));
     }
     const unreadProfiles = new Set<string>();
     for (const instanceId of unreadInstanceIds)
@@ -101,7 +113,7 @@ const make = Effect.gen(function* () {
       .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
     for (const profile of profiles) {
       const profileDir = path.join(profilesDir, profile);
-      if (!unreadProfiles.has(profileDir)) roots.push(path.join(profileDir, "antigravity-acp"));
+      if (!unreadProfiles.has(profileDir)) yield* addProfileRoots(profileDir);
     }
     const conversationDirs = new Set<string>();
     for (const root of roots) {
