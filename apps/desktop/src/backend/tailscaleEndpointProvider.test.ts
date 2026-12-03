@@ -133,4 +133,45 @@ describe("tailscale endpoint provider", () => {
       assert.deepEqual(yield* magicDnsStatus("another-server"), ["unavailable"]);
     }).pipe(Effect.provide(layerUnusedTailscaleExternalServices)),
   );
+
+  it.effect(
+    "offers Tailscale HTTPS when Serve routes to this backend even if the self-probe cannot connect",
+    () =>
+      Effect.gen(function* () {
+        const endpoints = yield* resolveTailscaleAdvertisedEndpoints({
+          port: 3773,
+          serveEnabled: true,
+          networkInterfaces: {},
+          statusJson: `{"Self":{"DNSName":"desktop.example.ts.net.","TailscaleIPs":[]}}`,
+          servesThisBackend: Effect.succeed(true),
+        }).pipe(
+          Effect.provideService(
+            HttpClient.HttpClient,
+            HttpClient.make((request) =>
+              // The self-probe over the tailnet name fails (the machine cannot reach its own
+              // tailnet address), while the local backend answers.
+              new URL(request.url).hostname === "127.0.0.1"
+                ? Effect.succeed(
+                    HttpClientResponse.fromWeb(
+                      request,
+                      Response.json({
+                        environmentId: "desktop-backend",
+                        label: "T3 server",
+                        platform: { os: "linux", arch: "x64" },
+                        serverVersion: "0.1.9",
+                        capabilities: { repositoryIdentity: true },
+                      }),
+                    ),
+                  )
+                : Effect.succeed(
+                    HttpClientResponse.fromWeb(request, new Response("", { status: 503 })),
+                  ),
+            ),
+          ),
+          Effect.map((endpoints) => endpoints.map((endpoint) => endpoint.status)),
+        );
+
+        assert.deepEqual(endpoints, ["available"]);
+      }).pipe(Effect.provide(layerUnusedTailscaleExternalServices)),
+  );
 });

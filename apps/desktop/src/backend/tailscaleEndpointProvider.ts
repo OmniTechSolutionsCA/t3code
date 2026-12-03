@@ -128,6 +128,8 @@ const resolveTailscaleMagicDnsAdvertisedEndpoint = Effect.fn(
   readonly localHttpUrl: string;
   readonly serveEnabled: boolean;
   readonly servePort?: number;
+  /** Serve config already routes this port to this backend, so the local config is the proof. */
+  readonly servedHere: boolean;
   readonly probe?: (baseUrl: string) => Effect.Effect<boolean, never, HttpClient.HttpClient>;
 }): Effect.fn.Return<Option.Option<AdvertisedEndpoint>, never, HttpClient.HttpClient> {
   if (!input.dnsName) {
@@ -138,8 +140,10 @@ const resolveTailscaleMagicDnsAdvertisedEndpoint = Effect.fn(
     magicDnsName: input.dnsName,
     ...(input.servePort === undefined ? {} : { servePort: input.servePort }),
   });
+  // shortcut: a machine cannot always reach its own tailnet name, so a failed self-probe must not
+  // hide a Serve route that is configured; the probe only runs when the local config shows none.
   const probe = (input.probe ?? probeServesThisBackend(input.localHttpUrl))(httpBaseUrl);
-  const isReachable = input.serveEnabled ? yield* probe : false;
+  const isReachable = input.serveEnabled ? input.servedHere || (yield* probe) : false;
 
   return Option.some(
     createAdvertisedEndpoint({
@@ -171,6 +175,12 @@ export const resolveTailscaleAdvertisedEndpoints = Effect.fn("resolveTailscaleAd
       ChildProcessSpawner.ChildProcessSpawner
     >;
     readonly probe?: (baseUrl: string) => Effect.Effect<boolean, never, HttpClient.HttpClient>;
+    /** Whether the local Serve config routes this backend; read from `tailscale serve status`. */
+    readonly servesThisBackend?: Effect.Effect<
+      boolean,
+      never,
+      ChildProcessSpawner.ChildProcessSpawner
+    >;
   }): Effect.fn.Return<
     readonly AdvertisedEndpoint[],
     never,
@@ -185,10 +195,15 @@ export const resolveTailscaleAdvertisedEndpoints = Effect.fn("resolveTailscaleAd
           ? yield* parseTailscaleStatus(input.statusJson).pipe(Effect.orElseSucceed(() => null))
           : null;
     const ipEndpoints = resolveTailscaleIpAdvertisedEndpoints({ ...input, status });
+    const servedHere =
+      input.serveEnabled === true && input.servesThisBackend !== undefined
+        ? yield* input.servesThisBackend
+        : false;
     const magicDnsEndpoint = yield* resolveTailscaleMagicDnsAdvertisedEndpoint({
       dnsName: status?.magicDnsName ?? null,
       localHttpUrl: `http://127.0.0.1:${input.port}`,
       serveEnabled: input.serveEnabled === true,
+      servedHere,
       ...(input.servePort === undefined ? {} : { servePort: input.servePort }),
       ...(input.probe === undefined ? {} : { probe: input.probe }),
     });

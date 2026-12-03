@@ -9,7 +9,11 @@ import {
   type DesktopServerExposureMode,
   type DesktopServerExposureState,
 } from "@t3tools/contracts";
-import { isTailscaleIpv4Address, readTailscaleStatus } from "@t3tools/tailscale";
+import {
+  isTailscaleIpv4Address,
+  readTailscaleServeRoutesTo,
+  readTailscaleStatus,
+} from "@t3tools/tailscale";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -623,6 +627,14 @@ export const make = Effect.gen(function* () {
       readStatus: Cache.get(
         tailscaleStatusCache,
         tailscaleIpv4AddressKey(currentNetworkInterfaces),
+      ),
+      // The local Serve config is the proof Serve routes here; a self-probe over the tailnet name can
+      // fail on the machine that runs it.
+      servesThisBackend: readTailscaleServeRoutesTo({ host: "127.0.0.1", port: state.port }).pipe(
+        Effect.map((routes) =>
+          routes.some((route) => route.servePort === state.tailscaleServePort),
+        ),
+        Effect.orElseSucceed(() => false),
       ),
     }).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, childProcessSpawner),
