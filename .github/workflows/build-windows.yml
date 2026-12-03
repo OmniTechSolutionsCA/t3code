@@ -75,7 +75,7 @@ jobs:
           node scripts/build-cli-archive.ts \
             --platform linux \
             --arch x64 \
-            --version 0.1.12 \
+            --version 0.1.14 \
             --resource-monitor-dir "$RUNNER_TEMP/cli-resource-monitor" \
             --output-dir release-cli
 
@@ -133,7 +133,7 @@ jobs:
             --platform win \
             --target nsis \
             --arch x64 \
-            --build-version 0.1.12 \
+            --build-version 0.1.14 \
             --skip-build \
             --verbose \
             --wsl-runtime "$GITHUB_WORKSPACE"/wsl-runtime/t3-*-linux-x64.tar.gz
