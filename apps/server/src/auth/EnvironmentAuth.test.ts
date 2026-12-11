@@ -421,6 +421,32 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
       }).pipe(Effect.provide(layerEnvironmentAuth({ mode: "web", host: "192.168.1.50" }))),
     );
 
+    it.effect("ends a key-bound client's own session when it signs out", () =>
+      Effect.gen(function* () {
+        const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
+        const sessions = yield* SessionStore.SessionStore;
+        const key = makeDpopKey();
+        const pairing = yield* serverAuth.issuePairingCredential({
+          scopes: ["orchestration:read"],
+        });
+        const paired = yield* serverAuth.exchangeBootstrapCredentialForAccessToken(
+          pairing.credential,
+          undefined,
+          requestMetadata,
+          { proofKeyThumbprint: key.thumbprint },
+        );
+        const { sessionId } = yield* sessions.verify(paired.access_token);
+
+        expect(yield* serverAuth.revokeClient(sessionId)).toBe(true);
+        expect(
+          yield* sessions.verify(paired.access_token).pipe(
+            Effect.as("still signed in"),
+            Effect.orElseSucceed(() => "signed out"),
+          ),
+        ).toBe("signed out");
+      }).pipe(Effect.provide(layerEnvironmentAuth({ mode: "web", host: "192.168.1.50" }))),
+    );
+
     it.effect("renews a peer link's session while it is used, and no other MCP client's", () =>
       Effect.gen(function* () {
         const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
