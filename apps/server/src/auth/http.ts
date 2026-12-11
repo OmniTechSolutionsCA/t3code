@@ -577,6 +577,20 @@ export const layer = HttpApiBuilder.group(
         ),
       )
       .handle(
+        "signOut",
+        Effect.fn("environment.auth.signOut")(
+          function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.name);
+            const session = yield* EnvironmentAuthenticatedPrincipal;
+            // The same end as revoking this client from another session, so a key-bound device is revoked with its key.
+            return { revoked: yield* serverAuth.revokeClient(session.sessionId) };
+          },
+          Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
+            failEnvironmentInternal("client_session_revoke_failed", error),
+          ),
+        ),
+      )
+      .handle(
         "approveConnectDevice",
         Effect.fn("environment.auth.approveConnectDevice")(
           function* (args) {
