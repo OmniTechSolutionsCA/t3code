@@ -687,6 +687,14 @@ class EnvironmentAuthHttpApi extends HttpApiGroup.make("auth")
     }).middleware(EnvironmentAuthenticatedAuth),
   )
   .add(
+    // Ends the caller's own session. Any signed-in client may do this, whatever its access.
+    HttpApiEndpoint.post("signOut", "/api/auth/session/revoke", {
+      headers: OptionalBearerHeaders,
+      success: AuthClientSessionRevokeResult,
+      error: [EnvironmentInternalError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
     HttpApiEndpoint.post("approveConnectDevice", "/api/auth/connect-devices/approve", {
       headers: OptionalBearerHeaders,
       payload: AuthApproveConnectDeviceInput,
