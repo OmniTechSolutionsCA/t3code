@@ -573,7 +573,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
             "--gemini-dir",
             h.profileDirectory,
             "--app-data-dir",
-            "antigravity-acp",
+            `antigravity-acp-threads/${cliThreadId}`,
           ]);
           expect(
             (yield* h.readRequests)
