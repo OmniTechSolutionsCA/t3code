@@ -10,12 +10,19 @@ jobs:
   build_bundle:
     runs-on: self-hosted
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup dependencies
         uses: ./.github/actions/setup-ci-deps
+
+      - name: Read app version
+        id: version
+        shell: bash
+        run: echo "version=$(node -p "require('./apps/desktop/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Build desktop JS bundle
         env:
@@ -77,7 +84,7 @@ jobs:
           node scripts/build-cli-archive.ts \
             --platform linux \
             --arch x64 \
-            --version 0.1.15 \
+            --version "${{ needs.build_bundle.outputs.version }}" \
             --resource-monitor-dir "$RUNNER_TEMP/cli-resource-monitor" \
             --output-dir release-cli
 
@@ -95,7 +102,7 @@ jobs:
             --platform linux \
             --target AppImage \
             --arch x64 \
-            --build-version 0.1.15 \
+            --build-version "${{ needs.build_bundle.outputs.version }}" \
             --skip-build \
             --verbose
 
@@ -140,7 +147,7 @@ jobs:
             --platform mac \
             --target dmg \
             --arch arm64 \
-            --build-version 0.1.15 \
+            --build-version "${{ needs.build_bundle.outputs.version }}" \
             --skip-build \
             --verbose
 
@@ -196,7 +203,7 @@ jobs:
             --platform win \
             --target nsis \
             --arch x64 \
-            --build-version 0.1.15 \
+            --build-version "${{ needs.build_bundle.outputs.version }}" \
             --skip-build \
             --verbose \
             --wsl-runtime "$GITHUB_WORKSPACE"/wsl-runtime/t3-*-linux-x64.tar.gz
