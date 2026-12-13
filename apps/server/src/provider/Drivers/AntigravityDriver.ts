@@ -31,7 +31,6 @@ import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
@@ -65,7 +64,6 @@ import {
   isAntigravitySignInRequiredError,
   prepareAntigravityProfile,
   prepareAntigravityThreadAppDataDir,
-  pruneAntigravityThreadAppDataDirs,
   resolveAntigravityInstanceDirectories,
   type AntigravityAuthConfig,
 } from "../antigravityAuthSupport.ts";
@@ -450,18 +448,6 @@ export const AntigravityDriver: ProviderDriver<
       ),
     );
     const profileDirectory = directories.profile;
-    yield* Effect.forkScoped(
-      DateTime.now.pipe(
-        Effect.flatMap((now) =>
-          pruneAntigravityThreadAppDataDirs({
-            profileDirectory,
-            nowMs: DateTime.toEpochMillis(now),
-          }),
-        ),
-        Effect.provideService(FileSystem.FileSystem, fileSystem),
-        Effect.provideService(Path.Path, path),
-      ),
-    );
     // Only a session reports whether agy offers Auto, so keep the last answer across restarts.
     const runtimeModesPath = path.join(profileDirectory, "t3-runtime-modes.json");
     const rememberedRuntimeModes = yield* fileSystem.readFileString(runtimeModesPath).pipe(
