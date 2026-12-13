@@ -116,6 +116,9 @@ jobs:
     needs: build_bundle
     runs-on: self-hosted
     timeout-minutes: 45
+    env:
+      # The packager reads the binary from here; a runner's cargo config can redirect it.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/native/resource-monitor/target
     steps:
       - name: Checkout
         uses: actions/checkout@v4
