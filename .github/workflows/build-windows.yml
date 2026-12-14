@@ -2,6 +2,11 @@ name: Build Windows Desktop Installer
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a GitHub release (tag v<version>) with the installer and updater metadata"
+        type: boolean
+        default: false
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -149,4 +154,35 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: t3code-windows-x64
-          path: release/*.exe
+          path: |
+            release/*.exe
+            release/*.exe.blockmap
+            release/latest.yml
+          if-no-files-found: error
+
+  publish_release:
+    if: ${{ inputs.publish }}
+    needs: [build_bundle, build_windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows installer
+        uses: actions/download-artifact@v4
+        with:
+          name: t3code-windows-x64
+          path: release
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build_bundle.outputs.version }}
+        shell: bash
+        run: |
+          # The installed app's updater reads latest.yml from this repository's latest release.
+          grep -q "^version: ${VERSION}$" release/latest.yml || { echo "latest.yml is not for ${VERSION}"; cat release/latest.yml; exit 1; }
+          gh release create "v${VERSION}" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "T3 Code ${VERSION}" \
+            --notes "OmniTechSolutionsCA fork build of T3 Code ${VERSION} for Windows x64. Telemetry, relay tracing and the upstream auto-updater stay disabled; the app updates from this repository."
