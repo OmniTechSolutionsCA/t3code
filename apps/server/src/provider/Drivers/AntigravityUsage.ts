@@ -228,7 +228,7 @@ const make = Effect.gen(function* () {
         .readDirectory(threadsDir)
         .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
       for (const threadDir of threadDirs) {
-        roots.push(path.join(threadsDir, threadDir, "antigravity-acp"));
+        roots.push(path.join(threadsDir, threadDir));
       }
     });
     for (const instance of instances) roots.push(...(yield* dataRoots(instance.environment)));
