@@ -1,5 +1,7 @@
 # Product usage data and diagnostics
 
+> **This fork:** the server and desktop app send neither usage events nor relay traces unless `T3CODE_TELEMETRY_ENABLED=true` is set. The opt-outs below still apply. The mobile app is unchanged.
+
 T3 Code sends lightweight product usage events and relay connection traces to keep the app reliable and fast. Prompts, responses, file contents, and credentials are never included (unless you explicitly approve an [agent feedback](#agent-feedback) card with conversation text attached).
 
 ## Product usage events
