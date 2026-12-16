@@ -61,7 +61,10 @@ import {
   makeAntigravityUserInputResponse,
   normalizeAntigravityToolCall,
 } from "../../provider/acp/AntigravityProtocol.ts";
-import { isAntigravitySignInRequiredError } from "../../provider/antigravityAuthSupport.ts";
+import {
+  antigravityThreadAppDataDir,
+  isAntigravitySignInRequiredError,
+} from "../../provider/antigravityAuthSupport.ts";
 import {
   makeAcpAdapter,
   type AcpAdapterFlavor,
@@ -148,6 +151,12 @@ export function makeAntigravityAcpAdapterFlavor(
   options: AntigravityAdapterOptions & AntigravityFlavorServices,
 ): AcpAdapterFlavor {
   const { profileDirectory } = options;
+  // Keyed by session because one runtime can open several, all under its thread's folder.
+  const sessionAppDataDirs = new Map<string, string>();
+  const appDataOf = (sessionId: string) => {
+    const appDataDir = sessionAppDataDirs.get(sessionId);
+    return appDataDir === undefined ? {} : { appDataDir };
+  };
   const antigravityClientFileRoots = (cwd: string | null, extraRoots: ReadonlyArray<string>) => [
     ...(cwd === null ? [] : [cwd]),
     ...extraRoots,
@@ -179,6 +188,27 @@ export function makeAntigravityAcpAdapterFlavor(
           }),
         )
         .pipe(Effect.provideService(Scope.Scope, scope));
+      // The driver creates a thread's folder before it starts agy; without one, agy uses the shared one.
+      const threadDir =
+        input.threadId === undefined ? undefined : antigravityThreadAppDataDir(input.threadId);
+      const appDataDir =
+        profileDirectory !== undefined &&
+        threadDir !== undefined &&
+        (yield* options.fileSystem
+          .exists(options.path.join(profileDirectory, threadDir))
+          .pipe(Effect.orElseSucceed(() => false)))
+          ? threadDir
+          : undefined;
+      const remember = <E, R>(
+        opening: Effect.Effect<AcpSessionRuntime.AcpSessionRuntimeStartResult, E, R>,
+      ) =>
+        appDataDir === undefined
+          ? opening
+          : opening.pipe(
+              Effect.tap((opened) =>
+                Effect.sync(() => sessionAppDataDirs.set(opened.sessionId, appDataDir)),
+              ),
+            );
       // Repair keeps state across updates, so each runtime must have one session-update handler.
       const reads = makeAntigravityReadRepair();
       const plans = makeAntigravityUpdateStepsPlans();
@@ -253,8 +283,15 @@ export function makeAntigravityAcpAdapterFlavor(
             return update === undefined ? Effect.void : updates.withPermit(handler(update));
           });
         },
+        newSession: (activation) => remember(runtime.newSession(activation)),
+        loadSession: (sessionId, activation) =>
+          remember(runtime.loadSession(sessionId, activation)),
+        resumeSession: (sessionId, activation) =>
+          remember(runtime.resumeSession(sessionId, activation)),
+        forkSession: (sessionId, activation, meta) =>
+          remember(runtime.forkSession(sessionId, activation, meta)),
         start: () =>
-          runtime.start().pipe(
+          remember(runtime.start()).pipe(
             Effect.tap(
               (started) =>
                 options.onSessionStarted?.(started, input.cwd, {
@@ -379,7 +416,12 @@ export function makeAntigravityAcpAdapterFlavor(
           // Verify silent prompts shortly after usage_update closes a reply instead of waiting 15m.
           unsettledReplyVerifyGrace: "10 seconds",
           watchPromptOutcome: (sessionId, turnStart) =>
-            watchAntigravityPromptOutcome(profileDirectory, sessionId, turnStart),
+            watchAntigravityPromptOutcome(
+              profileDirectory,
+              sessionId,
+              turnStart,
+              sessionAppDataDirs.get(sessionId),
+            ),
           subagentsOutlivingPrompt: ({
             sessionId,
             nativeTaskIds,
@@ -389,6 +431,7 @@ export function makeAntigravityAcpAdapterFlavor(
           }) =>
             readAntigravityChildrenAtWork({
               profileDirectory,
+              ...appDataOf(sessionId),
               rootSessionId: sessionId,
               toolCallIds: nativeTaskIds,
               ...(childSessionIds === undefined ? {} : { childSessionIds }),
@@ -397,7 +440,11 @@ export function makeAntigravityAcpAdapterFlavor(
             }),
           toolMayChangeOutlivingSubagents: antigravityToolMayChangeOutlivingSubagents,
           outlivingSubagentsAtWork: ({ sessionId }) =>
-            readAntigravityDetachedChildrenAtWork({ profileDirectory, rootSessionId: sessionId }),
+            readAntigravityDetachedChildrenAtWork({
+              profileDirectory,
+              ...appDataOf(sessionId),
+              rootSessionId: sessionId,
+            }),
           readSubagentTranscript: ({
             sessionId,
             nativeTaskId,
@@ -408,6 +455,7 @@ export function makeAntigravityAcpAdapterFlavor(
           }) =>
             readAntigravitySubagentTranscript({
               profileDirectory,
+              ...appDataOf(sessionId),
               rootSessionId: sessionId,
               nativeTaskId,
               childSessionId,
@@ -418,16 +466,18 @@ export function makeAntigravityAcpAdapterFlavor(
           hasPendingReply: (sessionId: string) =>
             readAntigravityPendingReply({
               profileDirectory,
+              ...appDataOf(sessionId),
               sessionId,
             }),
           readPromptBackgroundActivity: (sessionId: string, agentStartedAt: number) =>
             readAntigravityPromptBackgroundActivity({
               profileDirectory,
+              ...appDataOf(sessionId),
               rootSessionId: sessionId,
               agentStartedAt,
             }),
           executedModel: (sessionId: string) =>
-            readAntigravityExecutedModel({ profileDirectory, sessionId }),
+            readAntigravityExecutedModel({ profileDirectory, ...appDataOf(sessionId), sessionId }),
         }),
   };
 }

@@ -66,7 +66,10 @@ import * as EffectAcpErrors from "effect-acp/errors";
 import * as ServerConfig from "../../config.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import { normalizeAntigravitySessionUpdate } from "../../provider/acp/AntigravityProtocol.ts";
-import { ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE } from "../../provider/antigravityAuthSupport.ts";
+import {
+  ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE,
+  antigravityThreadAppDataDir,
+} from "../../provider/antigravityAuthSupport.ts";
 import * as ProviderInstanceRegistry from "../../provider/ProviderInstanceRegistry.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import * as EventSink from "../EventSink.ts";
@@ -832,6 +835,90 @@ describe("AntigravityAdapter profile MCP wait", () => {
           assert.deepEqual(calls, ["prompt"]);
         }
       }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+});
+
+describe("AntigravityAdapter thread folders", () => {
+  it.effect("reads each session from the app-data folder of the thread that runs it", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const random = yield* SecureRandom.SecureRandom;
+      const profileDirectory = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3-agy-thread-",
+      });
+      const threadId = ThreadId.make("thread-antigravity-folder");
+      const threadData = path.join(profileDirectory, antigravityThreadAppDataDir(threadId));
+      const opened = (sessionId: string) => () => Effect.succeed({ sessionId });
+      const flavor = makeAntigravityAcpAdapterFlavor({
+        instanceId: ProviderInstanceId.make("antigravity-thread-folder-test"),
+        random,
+        fileSystem,
+        path,
+        host: undefined as never,
+        selfInvocation: undefined as never,
+        // The driver creates the thread's folder before it starts the agent.
+        makeRuntime: () =>
+          fileSystem.makeDirectory(threadData, { recursive: true }).pipe(
+            Effect.orDie,
+            Effect.as({
+              start: opened("session-started"),
+              newSession: opened("session-new"),
+              loadSession: opened("session-loaded"),
+              resumeSession: opened("session-resumed"),
+              forkSession: opened("session-forked"),
+            } as unknown as AcpSessionRuntime.AcpSessionRuntime["Service"]),
+          ),
+        withProcess: (_stop, task) => task,
+        defaultModel: Effect.undefined,
+        profileDirectory,
+      });
+      const runtime = yield* flavor.makeRuntime({
+        cwd: profileDirectory,
+        threadId,
+        mcpServers: [],
+      } as unknown as Parameters<typeof flavor.makeRuntime>[0]);
+      yield* runtime.start();
+      yield* runtime.newSession();
+      yield* runtime.loadSession("session-loaded");
+      yield* runtime.resumeSession("session-resumed");
+      yield* runtime.forkSession("session-started");
+
+      for (const sessionId of [
+        "session-started",
+        "session-new",
+        "session-loaded",
+        "session-resumed",
+        "session-forked",
+      ]) {
+        const logs = path.join(threadData, "brain", sessionId, ".system_generated", "logs");
+        yield* fileSystem.makeDirectory(logs, { recursive: true });
+        yield* fileSystem.writeFileString(
+          path.join(logs, "transcript.jsonl"),
+          `${encodeJson({ step_index: 0, type: "PLANNER_RESPONSE", status: "DONE", model: `model-${sessionId}` })}\n`,
+        );
+        assert.equal(yield* flavor.executedModel!(sessionId), `model-${sessionId}`);
+      }
+
+      const conversations = path.join(threadData, "conversations");
+      yield* fileSystem.makeDirectory(conversations, { recursive: true });
+      const check = yield* flavor.watchPromptOutcome!("session-started");
+      const database = new NodeSqlite.DatabaseSync(path.join(conversations, "session-started.db"));
+      database.exec(
+        "CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, step_payload BLOB)",
+      );
+      database
+        .prepare("INSERT INTO steps VALUES (?, ?, ?)")
+        .run(
+          0,
+          17,
+          Buffer.from(
+            "\nAgent execution terminated due to error.\u0012agent executor error: Error 429, Message: Quota exhausted., Status: RESOURCE_EXHAUSTED, Details: []",
+          ),
+        );
+      database.close();
+      assert.notEqual(yield* check({ stopReason: "end_turn" }), "completed");
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 });
 

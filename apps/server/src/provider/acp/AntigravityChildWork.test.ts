@@ -235,6 +235,22 @@ const AT_WORK = [["call_child"], ["call_child"]];
 const STOPPED = [[], []];
 
 it.layer(NodeServices.layer)("readAntigravityChildWork", (it) => {
+  it.effect("finds a launch recorded in a thread's own folder", () =>
+    Effect.gen(function* () {
+      const { profile } = yield* makeProfile({
+        steps: autoApproved,
+        appDataDir: "antigravity-acp-threads/thread-1",
+      });
+      const [child] = yield* read(profile, `${ROOT}:1`);
+      expect(child).toMatchObject({ conversationId: CHILD, role: LAUNCH.role });
+      expect(child?.steps?.map((step) => step.text ?? step.toolCalls[0]?.name)).toEqual([
+        "view_file",
+        "2: child read marker 4242",
+        "marker 4242 found",
+      ]);
+    }),
+  );
+
   it.effect("follows an auto-approved call id through its planner step to the record", () =>
     Effect.gen(function* () {
       const { profile } = yield* makeProfile({ steps: autoApproved });

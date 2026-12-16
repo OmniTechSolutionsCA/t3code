@@ -141,6 +141,34 @@ const failureOf = <A>(outcome: A | "completed") =>
   outcome === "completed" ? assert.fail("expected no completed outcome") : outcome;
 
 describe("watchAntigravityPromptOutcome", () => {
+  it.effect("reads the session log from the app-data folder it is given", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const profileDirectory = yield* fs.makeTempDirectoryScoped();
+      const appDataDir = "antigravity-acp-threads/thread-1";
+      const sessionId = "e6aba774-5472-4277-b6ee-27b2e05570a7";
+      const conversations = path.join(profileDirectory, appDataDir, "conversations");
+      yield* fs.makeDirectory(conversations, { recursive: true });
+      const check = yield* watchAntigravityPromptOutcome(
+        profileDirectory,
+        sessionId,
+        undefined,
+        appDataDir,
+      );
+      const database = new NodeSqlite.DatabaseSync(path.join(conversations, `${sessionId}.db`));
+      database.exec(
+        "CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, step_payload BLOB)",
+      );
+      database.prepare("INSERT INTO steps VALUES (?, ?, ?)").run(0, ERROR_MESSAGE, QUOTA_ERROR);
+      database.close();
+      assert.equal(
+        failureOf(yield* check({ stopReason: "end_turn" }))?.failure.class,
+        "usage_limit",
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
   it.effect("fails only turns whose own steps end in an upstream error", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

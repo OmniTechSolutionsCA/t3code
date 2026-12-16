@@ -35,3 +35,12 @@ export async function antigravityManagedPath(
 
 export const antigravityProfileRoot = (profileDirectory: string) =>
   NodeFSP.realpath(profileDirectory).catch(() => undefined);
+
+/** Where a session's records live below the profile: the shared folder, or a thread's own. */
+export const antigravityAppDataRoot = async (
+  profileDirectory: string,
+  appDataDir = "antigravity-acp",
+) => {
+  const profileRoot = await antigravityProfileRoot(profileDirectory);
+  return profileRoot === undefined ? undefined : NodePath.join(profileRoot, appDataDir);
+};
